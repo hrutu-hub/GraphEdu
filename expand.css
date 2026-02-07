@@ -1,0 +1,342 @@
+/* --- Color Palette Variables --- */
+:root {
+  --white: #ffffff;
+  --baby-blue: #89cff0;
+  --navy: #001f3f;
+  --khaki: #c3b091;
+  --baby-blue-light: #b8e0f5;
+  --navy-light: #003366;
+}
+
+/* --- General Body Styling --- */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  padding: 20px;
+  background-color: var(--white);
+  color: var(--navy);
+  margin-top: 0;
+  min-height: 100vh;
+}
+
+h1 {
+  color: var(--navy);
+  text-align: center;
+  margin-bottom: 30px;
+  font-weight: 700;
+}
+
+.button-container {
+  text-align: left;
+  width: 30%;
+  margin: 0px;
+}
+
+.button {
+  display: inline-block;
+  border-radius: 8px;
+  background-color: var(--navy);
+  border: none;
+  color: var(--white);
+  text-align: center;
+  font-size: 18px;
+  padding: 0.6rem 1.2rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(0, 31, 63, 0.2);
+}
+
+.button:hover {
+  background-color: red;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 31, 63, 0.3);
+}
+
+.button span {
+  display: inline-block;
+  position: relative;
+  transition: 0.5s;
+}
+
+/* Left-facing arrow styles */
+.button span:before {
+  content: "\00ab"; /* Left-pointing double angle quote */
+  position: absolute;
+  opacity: 0;
+  left: -20px;
+  transition: 0.5s;
+}
+
+.button:hover span {
+  padding-left: 25px; /* Shifts text to the right on hover */
+}
+
+.button:hover span:before {
+  opacity: 1;
+  left: 0; /* Slides arrow into view */
+}
+/* Styling for the main topic list (left sidebar equivalent) */
+#topics-nav {
+  background: linear-gradient(
+    135deg,
+    var(--baby-blue-light) 0%,
+    var(--baby-blue) 100%
+  );
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(0, 31, 63, 0.15);
+  margin-bottom: 30px;
+  border: 2px solid var(--baby-blue);
+}
+
+#topics-nav ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex; /* Arrange main topics horizontally if space allows */
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#topics-nav li {
+  background-color: var(--white);
+  padding: 10px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 2px solid transparent;
+  box-shadow: 0 2px 6px rgba(0, 31, 63, 0.1);
+}
+
+#topics-nav li:hover {
+  background-color: var(--navy);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 31, 63, 0.25);
+}
+
+#topics-nav li:hover a {
+  color: var(--white);
+}
+
+#topics-nav a {
+  text-decoration: none;
+  color: var(--navy);
+  font-weight: 600;
+  transition: color 0.3s ease;
+}
+
+/* --- Main Content Area for the Diagram & Prereq Description --- */
+#main-content-area {
+  background: linear-gradient(
+    135deg,
+    var(--white) 0%,
+    var(--baby-blue-light) 100%
+  );
+  border: 2px solid var(--baby-blue);
+  padding: 30px;
+  margin-top: 20px;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 31, 63, 0.15);
+  min-height: 600px; /* Increased height to better show side-by-side content */
+
+  /* --- KEY CHANGES FOR HORIZONTAL LAYOUT --- */
+  display: flex; /* Enable Flexbox */
+  flex-direction: row; /* Arrange children horizontally (default, but explicit is good) */
+  justify-content: space-between; /* Space out the diagram and description */
+  align-items: flex-start; /* Align items to the top (important for multi-line content) */
+  gap: 30px;
+}
+
+/* --- D3 Diagram Styling (Enhanced) --- */
+
+/* Container for the SVG graph - NOW THE MAIN HIGHLIGHT */
+#diagram-placeholder {
+  width: 100%;
+  max-width: 900px;
+  height: 550px; /* Increased height for better visibility */
+  margin-bottom: 30px;
+  margin-left: 0px;
+  position: relative;
+  left: 0px;
+  background: var(--white);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 6px 20px rgba(0, 31, 63, 0.2);
+  border: 3px solid var(--baby-blue);
+  transition: all 0.3s ease;
+}
+
+#diagram-placeholder:hover {
+  box-shadow: 0 10px 30px rgba(0, 31, 63, 0.3);
+  transform: translateY(-2px);
+}
+
+/* Styling for the D3 nodes and links - Enhanced with new colors */
+.node circle {
+  fill: var(--baby-blue);
+  transition: all 0.3s ease-in-out;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 4px rgba(0, 31, 63, 0.2));
+}
+
+.node circle:hover {
+  fill: var(--navy);
+  transform: scale(1.4);
+  filter: drop-shadow(0 4px 8px rgba(0, 31, 63, 0.4));
+}
+
+.node text {
+  font: 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  fill: var(--navy);
+  font-weight: 600;
+  pointer-events: none;
+  transition: all 0.3s ease;
+}
+
+.node:hover text {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.node--internal circle {
+  fill: var(--navy);
+  r: 8;
+}
+
+.node--internal circle:hover {
+  fill: var(--khaki);
+  transform: scale(1.3);
+}
+
+.node--internal text {
+  fill: var(--white);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  font-weight: 700;
+}
+
+.node--leaf circle {
+  fill: var(--baby-blue);
+  r: 7;
+  stroke: var(--navy);
+  stroke-width: 2.5;
+}
+
+.node--leaf circle:hover {
+  fill: var(--khaki);
+  stroke: var(--navy);
+  stroke-width: 3;
+}
+
+.link {
+  fill: none;
+  stroke: var(--navy);
+  stroke-opacity: 0.5;
+  stroke-width: 2.5px;
+  transition: all 0.3s ease;
+}
+
+.node:hover ~ .link,
+.link:hover {
+  stroke-opacity: 0.8;
+  stroke-width: 3px;
+}
+
+/* Ensure the placeholder message is centered when no diagram is shown */
+#diagram-placeholder p {
+  text-align: center;
+  padding-top: 200px;
+  color: var(--navy);
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+/* --- Description Container --- */
+#description-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 500px;
+  margin-left: 0;
+}
+
+/* --- Topic Summary Box --- */
+#topic-summary-display {
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+  border: 3px solid var(--khaki);
+  margin: 10px;
+  margin-bottom: 20px;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 31, 63, 0.3);
+  text-align: left;
+  transition: all 0.3s ease;
+}
+
+#topic-summary-display:hover {
+  box-shadow: 0 8px 24px rgba(0, 31, 63, 0.4);
+  transform: translateY(-2px);
+}
+
+#topic-summary-display h4 {
+  margin-top: 0;
+  color: var(--white);
+  font-size: 1.2em;
+  font-weight: 700;
+  border-bottom: 2px solid var(--khaki);
+  padding-bottom: 10px;
+  margin-bottom: 15px;
+}
+
+#topic-summary-display p {
+  margin-bottom: 0;
+  line-height: 1.7;
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* --- Prerequisite Description Box (Smaller) --- */
+#prereq-description-display {
+  background: linear-gradient(
+    135deg,
+    var(--baby-blue-light) 0%,
+    var(--baby-blue) 100%
+  );
+  border: 2px solid var(--navy);
+  padding: 18px;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 31, 63, 0.2);
+  text-align: left;
+  transition: all 0.3s ease;
+  min-height: 150px;
+}
+
+#prereq-description-display:hover {
+  box-shadow: 0 6px 20px rgba(0, 31, 63, 0.3);
+  transform: translateY(-2px);
+}
+
+#prereq-description-display h4 {
+  margin-top: 0;
+  color: var(--navy);
+  font-size: 1.1em;
+  font-weight: 700;
+  border-bottom: 2px solid var(--navy);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+#prereq-description-display p {
+  margin-bottom: 0;
+  line-height: 1.7;
+  color: var(--navy);
+  font-size: 0.95rem;
+}
+
+#prereq-description-display strong {
+  color: var(--navy);
+  font-weight: 700;
+  display: block;
+  margin-bottom: 6px;
+}
