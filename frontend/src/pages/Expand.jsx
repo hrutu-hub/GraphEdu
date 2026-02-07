@@ -18,6 +18,20 @@ export default function Expand() {
     const [viewMode, setViewMode] = useState('focused'); // 'focused' (original) or 'galaxy' (new)
     const [activeModuleId, setActiveModuleId] = useState(searchParams.get('module') || dsModules[0].id);
 
+    // ✅ Completed Nodes from DB
+    const [completedNodeIds, setCompletedNodeIds] = useState([]);
+
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const studentId = user.id || user._id;
+        if (studentId) {
+            fetch(`http://localhost:5000/api/student/${studentId}/completed-topics`)
+                .then(res => res.json())
+                .then(data => setCompletedNodeIds(data))
+                .catch(err => console.error("Error fetching completed topics:", err));
+        }
+    }, []);
+
     // Sync URL with active module
     useEffect(() => {
         setSearchParams(prev => {
@@ -36,7 +50,8 @@ export default function Expand() {
                 name: m.title,
                 val: 10,
                 group: 'main',
-                color: m.color,
+                color: completedNodeIds.includes(m.id) ? '#22c55e' : m.color,
+                isCompleted: completedNodeIds.includes(m.id),
                 desc: m.longDescription,
                 ...m
             }));
@@ -63,11 +78,14 @@ export default function Expand() {
                                 val: 3,
                                 type: 'concept',
                                 group: 'prereq',
+                                isCompleted: completedNodeIds.includes(p.id),
                                 desc: p.description,
                                 detail: p.detail,
                                 why: p.why,
                                 references: p.references,
-                                color: theme === 'dark' ? '#ffffff' : '#666666'
+                                color: completedNodeIds.includes(p.id)
+                                    ? '#22c55e'
+                                    : (theme === 'dark' ? '#ffffff' : '#666666')
                             });
                             links.push({ source: p.id, target: m.id });
                         } else {
@@ -111,7 +129,7 @@ export default function Expand() {
 
             return { nodes, links };
         }
-    }, [viewMode, activeModuleId, theme]);
+    }, [viewMode, activeModuleId, theme, completedNodeIds]);
 
     // Center graph on data change
     useEffect(() => {
@@ -188,8 +206,8 @@ export default function Expand() {
                     <button
                         onClick={() => setViewMode(prev => prev === 'focused' ? 'galaxy' : 'focused')}
                         className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${viewMode === 'galaxy'
-                                ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                             }`}
                     >
                         {viewMode === 'focused' ? <Globe className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
@@ -215,8 +233,8 @@ export default function Expand() {
                             key={m.id}
                             onClick={() => setActiveModuleId(m.id)}
                             className={`flex-shrink-0 px-6 py-3 text-sm font-medium transition-all border-b-2 ${activeModuleId === m.id
-                                    ? 'border-blue-500 text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/10'
-                                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                ? 'border-blue-500 text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/10'
+                                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                                 }`}
                         >
                             {m.title}

@@ -9,7 +9,6 @@ const CreateAccount = () => {
     name: "",
     email: "",
     password: "",
-    subject: "",
     role: ""
   });
   const [error, setError] = useState("");
@@ -73,20 +72,7 @@ const CreateAccount = () => {
           required
         />
 
-        <select
-          name="subject"
-          className="role-select"
-          onChange={handleChange}
-          required
-          style={{ marginBottom: '15px' }}
-        >
-          <option value="">Select Subject</option>
-          <option value="Data Structures">Data Structures</option>
-          <option value="Algorithms">Algorithms</option>
-          <option value="Database Management">Database Management</option>
-          <option value="Operating Systems">Operating Systems</option>
-          <option value="Computer Networks">Computer Networks</option>
-        </select>
+
 
         <select
           name="role"

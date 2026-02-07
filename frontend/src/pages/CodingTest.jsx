@@ -62,6 +62,36 @@ export default function CodingTest() {
 
             if (allPassed && !completedIds.includes(currentQuestion.id)) {
                 setCompletedIds([...completedIds, currentQuestion.id]);
+
+                // ✅ SAVE CODING SUBMISSION
+                const user = JSON.parse(localStorage.getItem('user') || '{}');
+                const studentId = user.id || user._id;
+
+                if (studentId) {
+                    try {
+                        await fetch('http://localhost:5000/api/submissions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                studentId,
+                                testType: 'coding',
+                                topicId: currentQuestion.topicId || 'ds-coding',
+                                score: 10, // 10 points per coding question
+                                totalQuestions: 10,
+                                results: [{
+                                    questionId: currentQuestion.id.toString(),
+                                    questionText: currentQuestion.text,
+                                    userAnswer: code,
+                                    status: 'Correct'
+                                }],
+                                weakTopics: []
+                            })
+                        });
+                        console.log("Coding submission saved");
+                    } catch (err) {
+                        console.error("Failed to save coding submission:", err);
+                    }
+                }
             }
 
         } catch (err) {

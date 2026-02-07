@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { questionPool } from '../data/questions';
 import { useTabFocusWarning } from '../hooks/useTabFocusWarning';
+import axios from 'axios';
 
 
 
@@ -369,6 +370,41 @@ export default function Quiz() {
 
         // Identify weak topics (Any topic with > 0 incorrect answers for now)
         const weakTopicIds = Object.keys(topicStats).filter(tid => topicStats[tid].incorrect > 0);
+
+        // ✅ SAVE SUBMISSION TO DATABASE
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const studentId = user.id || user._id;
+
+        if (studentId) {
+            let mappedTopicId = 'ds-general';
+            const topicNormalized = topic.toLowerCase();
+            if (topicNormalized.includes('intro')) mappedTopicId = 'ds-intro';
+            else if (topicNormalized.includes('stacks') || topicNormalized.includes('queues')) mappedTopicId = 'ds-stacks';
+            else if (topicNormalized.includes('linked')) mappedTopicId = 'ds-linked';
+            else if (topicNormalized.includes('tree')) mappedTopicId = 'ds-trees';
+            else if (topicNormalized.includes('graph')) mappedTopicId = 'ds-graphs';
+            else if (topicNormalized.includes('search')) mappedTopicId = 'ds-search';
+
+            axios.post('http://localhost:5000/api/submissions', {
+                studentId,
+                testType: 'mcq',
+                topicId: mappedTopicId,
+                score,
+                totalQuestions: MAX_QUESTIONS_TO_ASK,
+                results: results.map(r => ({
+                    questionId: r.qNo.toString(),
+                    questionText: r.question,
+                    userAnswer: r.userAns,
+                    correctAnswer: r.correctAns,
+                    status: r.status
+                })),
+                weakTopics: weakTopicIds
+            }).then(() => {
+                console.log("Submission saved to DB");
+            }).catch(err => {
+                console.error("Failed to save submission:", err);
+            });
+        }
 
         alert(`Your Final Score: ${score}/${MAX_QUESTIONS_TO_ASK}`);
         navigate('/result', { state: { total: MAX_QUESTIONS_TO_ASK, results, weakTopicIds } });

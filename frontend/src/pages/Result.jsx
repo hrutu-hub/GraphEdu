@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { Home, Share2, ClipboardCheck, CheckCircle2, XCircle, ArrowLeft, Network } from 'lucide-react'; // Added icons
 import Background3D from '../components/background/Background3D';
@@ -40,10 +40,25 @@ export default function Result() {
         return '#ef4444'; // Red
     };
 
-    // Get Recommendations
-    const allPrerequisites = dsModules.flatMap(m => m.prerequisites || []);
-    const uniquePrerequisites = Array.from(new Map(allPrerequisites.map(p => [p.id, p])).values());
-    const recommendations = weakTopicIds.map(id => uniquePrerequisites.find(p => p.id === id)).filter(Boolean);
+    // Get Recommendations and Prerequisites
+    const recommendations = useMemo(() => {
+        const recs = [];
+        weakTopicIds.forEach(id => {
+            // Find which module this topic belongs to or is a prerequisite for
+            dsModules.forEach(module => {
+                const prereq = module.prerequisites?.find(p => p.id === id);
+                if (prereq) {
+                    recs.push({
+                        ...prereq,
+                        parentModule: module.title,
+                        type: 'prerequisite'
+                    });
+                }
+            });
+        });
+        // Unique recommendations
+        return Array.from(new Map(recs.map(p => [p.id, p])).values());
+    }, [weakTopicIds]);
 
     return (
         <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans transition-colors duration-300">
@@ -75,8 +90,8 @@ export default function Result() {
             </header>
 
             {/* Main Content */}
-            <main className="flex-1 flex items-center justify-center p-6 pt-24 pb-10 relative z-10">
-                <div className="glass-panel w-full max-w-4xl rounded-3xl p-8 md:p-10 relative animate-fade-in-up">
+            <main className="flex-1 flex items-start justify-center p-6 pt-24 pb-10 relative z-10 overflow-x-hidden">
+                <div className="glass-panel w-full max-w-7xl rounded-3xl p-6 md:p-8 relative animate-fade-in-up">
 
                     {/* Top Section: Score & Summary */}
                     <div className="flex flex-col md:flex-row items-center gap-10 mb-12">
@@ -138,162 +153,207 @@ export default function Result() {
                         </div>
                     </div>
 
-                    {/* AI Recommendations Section */}
-                    {/* AI Recommendations Section - Enhanced UI */}
-                    {recommendations.length > 0 && (
-                        <div className="mb-12 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-                            <div className="flex items-center gap-3 mb-6">
-                                <div className="p-3 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl shadow-lg shadow-purple-500/20">
-                                    <Network className="w-6 h-6 text-white" />
+                    {/* ✅ Subject Analytics Section */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+                        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Topic Mastery</h4>
+                            <div className="flex items-end gap-2 mb-2">
+                                <div className="text-3xl font-black text-blue-600">{scorePercentage}%</div>
+                                <div className="text-[10px] text-slate-400 pb-1 font-bold">Accuracy</div>
+                            </div>
+                            <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-gradient-to-r from-blue-400 to-blue-600 rounded-full" style={{ width: `${scorePercentage}%` }}></div>
+                            </div>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Time Efficiency</h4>
+                            <div className="flex items-end gap-2 mb-2">
+                                <div className="text-3xl font-black text-emerald-500">Fast</div>
+                                <div className="text-[10px] text-slate-400 pb-1 font-bold">Pace</div>
+                            </div>
+                            <div className="flex gap-1">
+                                {[1, 2, 3, 4, 5].map(i => <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= 4 ? 'bg-emerald-500' : 'bg-slate-100 dark:bg-slate-800'}`}></div>)}
+                            </div>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm lg:col-span-2">
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Knowledge Distribution</h4>
+                            <div className="flex items-center gap-6">
+                                <div className="relative w-16 h-16 flex-shrink-0">
+                                    <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
+                                        <circle cx="18" cy="18" r="16" fill="transparent" strokeDasharray="70 30" stroke="#3b82f6" strokeWidth="4" />
+                                        <circle cx="18" cy="18" r="16" fill="transparent" strokeDasharray="20 80" stroke="#10b981" strokeWidth="4" />
+                                        <circle cx="18" cy="18" r="16" fill="transparent" strokeDasharray="10 90" stroke="#f59e0b" strokeWidth="4" />
+                                    </svg>
                                 </div>
-                                <div>
-                                    <h3 className="text-2xl font-bold text-slate-800 dark:text-white">
-                                        AI-Powered Study Roadmap
-                                    </h3>
-                                    <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
-                                        Personalized recovery plan based on your performance
-                                    </p>
+                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 flex-1">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                                        <span className="text-[10px] font-bold text-slate-500 uppercase">Core Concepts (70%)</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                                        <span className="text-[10px] font-bold text-slate-500 uppercase">Applications (20%)</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-orange-500"></div>
+                                        <span className="text-[10px] font-bold text-slate-500 uppercase">Analysis (10%)</span>
+                                    </div>
                                 </div>
                             </div>
+                        </div>
+                    </div>
 
-                            <div className="relative">
-                                <div className="space-y-12">
-                                    {recommendations.map((rec, index) => (
-                                        <div key={rec.id} className="relative group animate-fade-in-up" style={{ animationDelay: `${index * 0.1}s` }}>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
+                        {/* ✅ Left Column: AI Recommendations Section */}
+                        <div className="space-y-6">
+                            {recommendations.length > 0 ? (
+                                <div className="animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
+                                    <div className="flex items-center gap-3 mb-8">
+                                        <div className="p-3 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl shadow-lg shadow-purple-500/20 text-white">
+                                            <Network className="w-6 h-6" />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">
+                                                Knowledge Roadmap
+                                            </h3>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest">
+                                                Bridge the Gaps
+                                            </p>
+                                        </div>
+                                    </div>
 
-                                            {/* Flowchart Container */}
-                                            <div className="flex flex-col items-center">
+                                    <div className="space-y-12 pl-4 border-l-2 border-slate-100 dark:border-slate-800">
+                                        {recommendations.map((rec, index) => (
+                                            <div key={rec.id} className="relative animate-fade-in-up" style={{ animationDelay: `${index * 0.1}00ms` }}>
+                                                {/* Bullet Circle */}
+                                                <div className="absolute -left-[25px] top-4 w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-4 border-indigo-500 z-10 shadow-sm" />
 
-                                                {/* Node 1: The Gap (Concept) */}
-                                                <div className="z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-1 border-2 border-red-100 dark:border-red-900/30 shadow-xl shadow-red-500/5 hover:scale-105 transition-transform duration-300">
-                                                    <div className="bg-red-50/50 dark:bg-red-900/10 rounded-xl p-4 text-center">
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                                            <AlertTriangle className="w-3 h-3" /> Missing Foundation
+                                                <div className="space-y-6">
+                                                    {/* Step 1: Missing Concept */}
+                                                    <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
+                                                        <div className="flex gap-4">
+                                                            <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-900/20 flex items-center justify-center flex-shrink-0">
+                                                                <AlertTriangle className="w-5 h-5 text-red-500" />
+                                                            </div>
+                                                            <div>
+                                                                <h4 className="text-base font-black text-slate-800 dark:text-slate-100 mb-1">
+                                                                    Study: {rec.title}
+                                                                </h4>
+                                                                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-relaxed">
+                                                                    This is a vital prerequisite for <span className="text-indigo-500 font-bold">{rec.parentModule}</span>.
+                                                                </p>
+                                                            </div>
                                                         </div>
-                                                        <h4 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-1">
-                                                            {rec.title}
-                                                        </h4>
-                                                        <p className="text-sm text-slate-500 dark:text-slate-400">
-                                                            {rec.detail}
-                                                        </p>
                                                     </div>
-                                                </div>
 
-                                                {/* Connector Arrow 1 */}
-                                                <div className="h-12 w-0.5 bg-slate-200 dark:bg-slate-700 relative">
-                                                    <div className="absolute -bottom-1 -left-1.5 text-slate-200 dark:text-slate-700">
-                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                                                            <path d="M12 21l-12-18h24z" />
-                                                        </svg>
-                                                    </div>
-                                                </div>
-
-                                                {/* Node 2: The Logic (Why) */}
-                                                <div className="z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-1 border-2 border-indigo-100 dark:border-indigo-900/30 shadow-xl shadow-indigo-500/5 hover:scale-105 transition-transform duration-300">
-                                                    <div className="bg-indigo-50/50 dark:bg-indigo-900/10 rounded-xl p-4 text-center">
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                                            <Network className="w-3 h-3" /> Key Insight
-                                                        </div>
-                                                        <p className="text-sm font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
+                                                    {/* Step 2: Key Insight */}
+                                                    <div className="mx-6 p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-900/10 border-l-4 border-indigo-400">
+                                                        <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 italic">
                                                             "{rec.why}"
                                                         </p>
                                                     </div>
-                                                </div>
 
-                                                {/* Connector Arrow 2 */}
-                                                <div className="h-12 w-0.5 bg-slate-200 dark:bg-slate-700 relative">
-                                                    <div className="absolute -bottom-1 -left-1.5 text-slate-200 dark:text-slate-700">
-                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                                                            <path d="M12 21l-12-18h24z" />
-                                                        </svg>
-                                                    </div>
-                                                </div>
-
-                                                {/* Node 3: The Action (Fix) */}
-                                                <div className="z-10 w-full max-w-md bg-emerald-600 dark:bg-emerald-600 rounded-2xl p-1 shadow-xl shadow-emerald-500/20 hover:scale-105 transition-transform duration-300 cursor-pointer group/action">
+                                                    {/* Step 3: Recommendation Button */}
                                                     <a
                                                         href={getLinkForReference(rec.references[0])}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
-                                                        className="block bg-emerald-500 dark:bg-emerald-500 rounded-xl p-4 text-center border border-white/20"
+                                                        className="block group"
                                                     >
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/10 text-white text-xs font-bold uppercase tracking-wider mb-2">
-                                                            <BookOpen className="w-3 h-3" /> Recommended Action
+                                                        <div className="bg-emerald-600 hover:bg-emerald-700 p-4 rounded-2xl flex items-center justify-between transition-all shadow-lg shadow-emerald-600/10">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className="p-2 bg-white/20 rounded-lg text-white">
+                                                                    <BookOpen className="w-4 h-4" />
+                                                                </div>
+                                                                <div>
+                                                                    <div className="text-xs font-black text-emerald-100 uppercase tracking-widest">Action</div>
+                                                                    <div className="text-sm font-bold text-white">Open Learning Module</div>
+                                                                </div>
+                                                            </div>
+                                                            <ArrowLeft className="w-5 h-5 text-white transform rotate-180 group-hover:translate-x-1 transition-transform" />
                                                         </div>
-                                                        <div className="text-white font-bold flex items-center justify-center gap-2">
-                                                            Start Learning Module
-                                                            <svg className="w-4 h-4 transition-transform group-hover/action:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                                                            </svg>
-                                                        </div>
-                                                        <p className="text-emerald-100 text-xs mt-1 truncate px-4 opacity-80">
-                                                            source: {rec.references[0]}
-                                                        </p>
                                                     </a>
                                                 </div>
-
                                             </div>
-                                        </div>
-                                    ))}
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="h-full flex flex-col items-center justify-center text-center p-10 bg-slate-50 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800">
+                                    <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mb-4">
+                                        <CheckCircle2 className="w-8 h-8 text-green-600" />
+                                    </div>
+                                    <h4 className="text-xl font-black text-slate-800 dark:text-white mb-2">Flawless Performance!</h4>
+                                    <p className="text-sm text-slate-500">Your foundations are rock solid. No immediate gaps detected.</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* ✅ Right Column: Answer Review Section */}
+                        <div>
+                            <div className="flex items-center gap-3 mb-8">
+                                <div className="p-3 bg-white dark:bg-slate-800 border-2 border-slate-100 dark:border-slate-700 rounded-xl shadow-sm text-blue-600">
+                                    <ClipboardCheck className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h3 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">
+                                        Answer Review
+                                    </h3>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-widest">
+                                        Detailed breakdown
+                                    </p>
                                 </div>
                             </div>
-                        </div>
-                    )}
 
-                    {/* Middle Section: Review */}
-                    <div className="border-t border-slate-200 dark:border-slate-700 pt-8">
-                        <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-6 flex items-center gap-2">
-                            <ClipboardCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                            Answer Review
-                        </h3>
-
-                        <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
-                            {results.map((r, i) => {
-                                const isCorrect = r.status === 'Correct';
-                                return (
-                                    <div
-                                        key={i}
-                                        className={`review-item p-5 rounded-xl border ${isCorrect
-                                            ? 'border-green-200 bg-green-50/50 dark:border-green-800 dark:bg-green-900/20'
-                                            : 'border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-900/20'
-                                            }`}
-                                    >
-                                        <div className="flex items-start gap-4">
-                                            <div className="mt-1">
-                                                {isCorrect
-                                                    ? <CheckCircle2 className="w-6 h-6 text-green-500 dark:text-green-400" />
-                                                    : <XCircle className="w-6 h-6 text-red-500 dark:text-red-400" />
-                                                }
-                                            </div>
-                                            <div className="flex-1">
-                                                <div className="flex justify-between items-start mb-2">
-                                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 text-base">
-                                                        Q{r.qNo}. {r.question}
-                                                    </h4>
-                                                    <span className={`text-xs font-bold px-2 py-1 rounded uppercase tracking-wide ${isCorrect
-                                                        ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-900/50'
-                                                        : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-900/50'
-                                                        }`}>
-                                                        {r.status}
-                                                    </span>
+                            <div className="space-y-4 max-h-[650px] overflow-y-auto pr-4 custom-scrollbar border-t border-slate-100 dark:border-slate-800 pt-4">
+                                {results.map((r, i) => {
+                                    const isCorrect = r.status === 'Correct';
+                                    return (
+                                        <div
+                                            key={i}
+                                            className={`group p-5 rounded-2xl border transition-all ${isCorrect
+                                                ? 'border-emerald-100 bg-white dark:border-emerald-900/30 dark:bg-slate-900 shadow-sm'
+                                                : 'border-rose-100 bg-white dark:border-rose-900/30 dark:bg-slate-900 shadow-sm hover:shadow-md'
+                                                }`}
+                                        >
+                                            <div className="flex items-start gap-4">
+                                                <div className={`mt-1 w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isCorrect ? 'bg-emerald-50 text-emerald-500' : 'bg-rose-50 text-rose-500'}`}>
+                                                    {isCorrect ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
                                                 </div>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm mt-3">
-                                                    <div className="bg-white/60 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-100 dark:border-slate-700">
-                                                        <span className="text-slate-400 dark:text-slate-500 text-xs block uppercase font-bold">Your Answer</span>
-                                                        <span className={isCorrect ? "text-green-700 dark:text-green-400 font-medium" : "text-red-600 dark:text-red-400 font-medium"}>
-                                                            {r.userAns || "Skipped"}
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex justify-between items-center mb-3">
+                                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-300">Question {i + 1}</span>
+                                                        <span className={`text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest ${isCorrect
+                                                            ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-900/20'
+                                                            : 'text-rose-700 bg-rose-50 dark:text-rose-400 dark:bg-rose-900/20'
+                                                            }`}>
+                                                            {r.status}
                                                         </span>
                                                     </div>
-                                                    <div className="bg-white/60 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-100 dark:border-slate-700">
-                                                        <span className="text-slate-400 dark:text-slate-500 text-xs block uppercase font-bold">Correct Answer</span>
-                                                        <span className="text-slate-700 dark:text-slate-300 font-medium">{r.correctAns}</span>
+                                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm leading-relaxed mb-4">
+                                                        {r.question}
+                                                    </h4>
+
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                        <div className={`p-3 rounded-xl border ${isCorrect ? 'bg-emerald-50/30 border-emerald-100/50' : 'bg-rose-50/30 border-rose-100/50'} dark:bg-slate-800/40 dark:border-slate-800`}>
+                                                            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Your Answer</div>
+                                                            <div className={`text-xs font-bold ${isCorrect ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                                {r.userAns || <span className="italic opacity-50 font-normal">Skipped</span>}
+                                                            </div>
+                                                        </div>
+                                                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                                                            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Correct Solution</div>
+                                                            <div className="text-xs font-bold text-slate-700 dark:text-slate-300">{r.correctAns}</div>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
                     </div>
 

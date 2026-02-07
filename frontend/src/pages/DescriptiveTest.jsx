@@ -1,41 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
-
+import { descriptiveQuestions as questions } from '../data/descriptiveQuestions';
+import axios from 'axios';
 
 export default function DescriptiveTest() {
     const navigate = useNavigate();
     const [answers, setAnswers] = useState({});
     const [submitted, setSubmitted] = useState(false);
-
-    // Mock Descriptive Questions
-    const questions = [
-        {
-            id: 1,
-            question: "Explain the concept of Object-Oriented Programming (OOP).",
-            minWords: 20
-        },
-        {
-            id: 2,
-            question: "What is the difference between Stack and Queue data structures?",
-            minWords: 30
-        },
-        {
-            id: 3,
-            question: "Describe the use of 'useEffect' hook in React.",
-            minWords: 15
-        },
-        {
-            id: 4,
-            question: "Explain the difference between a Process and a Thread.",
-            minWords: 25
-        },
-        {
-            id: 5,
-            question: "What is Time Complexity? Explain Big O notation with an example.",
-            minWords: 30
-        }
-    ];
 
     const handleInputChange = (id, value) => {
         setAnswers(prev => ({
@@ -44,13 +16,39 @@ export default function DescriptiveTest() {
         }));
     };
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         // Simple validation
         const unanswered = questions.filter(q => !answers[q.id] || answers[q.id].trim().length < 5);
         if (unanswered.length > 0) {
             alert(`Please answer all questions with sufficient detail.`);
             return;
         }
+
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const studentId = user.id || user._id;
+
+        if (studentId) {
+            try {
+                await axios.post('http://localhost:5000/api/submissions', {
+                    studentId,
+                    testType: 'descriptive',
+                    topicId: 'ds-theoretical',
+                    score: questions.length, // Placeholder score
+                    totalQuestions: questions.length,
+                    results: questions.map(q => ({
+                        questionId: q.id.toString(),
+                        questionText: q.question,
+                        userAnswer: answers[q.id],
+                        status: 'Graded'
+                    })),
+                    weakTopics: []
+                });
+                console.log("Descriptive submission saved");
+            } catch (err) {
+                console.error("Failed to save descriptive submission:", err);
+            }
+        }
+
         setSubmitted(true);
     };
 

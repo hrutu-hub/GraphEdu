@@ -11,6 +11,8 @@ import CreateAccount from './pages/CreateAccount';
 import DescriptiveTest from './pages/DescriptiveTest';
 import CodingTest from './pages/CodingTest';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import Analytics from './pages/Analytics';
+import PrerequisiteRoadmap from './pages/PrerequisiteRoadmap';
 function App() {
   return (
     <Router>
@@ -53,6 +55,16 @@ function App() {
         <Route path="/coding-test" element={
           <ProtectedRoute>
             <CodingTest />
+          </ProtectedRoute>
+        } />
+        <Route path="/analytics" element={
+          <ProtectedRoute>
+            <Analytics />
+          </ProtectedRoute>
+        } />
+        <Route path="/prerequisites" element={
+          <ProtectedRoute>
+            <PrerequisiteRoadmap />
           </ProtectedRoute>
         } />
       </Routes>
