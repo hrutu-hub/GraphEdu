@@ -22,22 +22,19 @@ const submissionSchema = new mongoose.Schema({
         type: Number,
         required: true
     },
-    results: [
-        {
-            questionId: String,
-            questionText: String,
-            userAnswer: String,
-            correctAnswer: String,
-            status: String // 'Correct', 'Wrong', 'Graded' (for descriptive)
-        }
-    ],
+    results: mongoose.Schema.Types.Mixed,
     weakTopics: [String],
+    aiPlan: mongoose.Schema.Types.Mixed,
     submittedAt: {
         type: Date,
         default: Date.now
     }
 }, { timestamps: true });
 
-const Submission = mongoose.models.Submission || mongoose.model('Submission', submissionSchema);
+if (mongoose.models.Submission) {
+    delete mongoose.models.Submission;
+}
+
+const Submission = mongoose.model('Submission', submissionSchema);
 
 export default Submission;

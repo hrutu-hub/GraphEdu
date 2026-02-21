@@ -27,6 +27,12 @@ export default function FacultyDashboard() {
 
     // Question Bank State
     const [activeTab, setActiveTab] = useState('mcq');
+    const [selectedSubject, setSelectedSubject] = useState('Data Structures');
+    const [selectedChapter, setSelectedChapter] = useState('Intro to DS');
+    const [selectedChapterId, setSelectedChapterId] = useState('ds-intro');
+    const [questions, setQuestions] = useState([]);
+    const [questionsLoading, setQuestionsLoading] = useState(false);
+
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [newQuestion, setNewQuestion] = useState({
         text: '',
@@ -40,21 +46,8 @@ export default function FacultyDashboard() {
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
-    // Enhanced Student Mock Data Injection
-    const enhancedStudents = students.map(s => ({
-        ...s,
-        progress: Math.floor(Math.random() * 60) + 20, // 20-80% progress
-        lastAttempt: '2 days ago',
-        quizHistory: [
-            { id: 101, topic: 'Introduction', score: 8, total: 10, date: '2024-02-01' },
-            { id: 102, topic: 'Stacks & Queues', score: 6, total: 10, date: '2024-02-05' }
-        ],
-        aiPlan: [
-            { step: 'Review Doubly Linked List nodes', source: 'Linked Lists module', status: 'pending' },
-            { step: 'Practice Stack implementation in C', source: 'Stacks & Queues', status: 'completed' },
-            { step: 'Complete Graph Traversal quiz', source: 'Graphs module', status: 'pending' }
-        ]
-    }));
+    // Use students directly since we'll fetch real summaries
+    const displayedStudents = students;
 
     const [extraQuestions, setExtraQuestions] = useState([]);
 
@@ -87,47 +80,153 @@ export default function FacultyDashboard() {
         alert("Question added to bank!");
     };
 
-    // Combined Lists
-    const allMcqs = [...questionPool.filter(q => q.type !== 'code'), ...extraQuestions.filter(q => q.type === 'mcq')];
-    const allDescriptive = [...descriptiveQuestions, ...extraQuestions.filter(q => q.type === 'descriptive')];
-    const allCoding = [...questionPool.filter(q => q.type === 'code'), ...extraQuestions.filter(q => q.type === 'coding')];
+    // Combined Lists Logic
+    // map activeTab to backend types
+    const typeMap = {
+        mcq: 'MCQ',
+        descriptive: 'Descriptive',
+        coding: 'Coding'
+    };
 
+    const fetchQuestions = async () => {
+        if (!selectedSubject || !selectedChapter) return;
+        setQuestionsLoading(true);
 
+        // 1. Get Static Questions (Same logic as Quiz.jsx)
+        let staticQuestionsList = [];
+        const mod = staticModules.find(m => m.id === selectedChapterId || m.title.toLowerCase().includes(selectedChapter.toLowerCase()));
 
+        if (mod) {
+            const allowedTopicIds = mod.prerequisites?.map(p => p.id) || [];
 
-    // ✅ FETCH ALL STUDENTS (subject selection removed from registration)
+            if (activeTab === 'mcq') {
+                staticQuestionsList = questionPool.filter(q => q.type !== 'code' && allowedTopicIds.includes(q.topicId))
+                    .map(q => ({
+                        ...q,
+                        questionText: q.text,
+                        correctAnswer: q.correct,
+                        btlLevel: q.btl_level,
+                        isStatic: true
+                    }));
+            } else if (activeTab === 'coding') {
+                staticQuestionsList = questionPool.filter(q => q.type === 'code' && (allowedTopicIds.includes(q.topicId) || q.id > 1000))
+                    .map(q => ({
+                        ...q,
+                        questionText: q.text,
+                        btlLevel: q.btl_level,
+                        isStatic: true
+                    }));
+            } else if (activeTab === 'descriptive') {
+                staticQuestionsList = descriptiveQuestions.filter(q => {
+                    const matchesSubject = q.category === selectedSubject || !q.category;
+                    const matchesChapter = !q.chapter || q.chapter === selectedChapter;
+                    return matchesSubject && matchesChapter;
+                })
+                    .map(q => ({
+                        ...q,
+                        questionText: q.question,
+                        isStatic: true
+                    }));
+            }
+        }
+
+        // Add extra questions manually added by faculty
+        const manualQuestions = extraQuestions.filter(q => {
+            if (activeTab === 'mcq') return q.type === 'mcq';
+            if (activeTab === 'coding') return q.type === 'coding';
+            if (activeTab === 'descriptive') return q.type === 'descriptive';
+            return false;
+        }).map(q => ({ ...q, questionText: q.text, isManual: true }));
+
+        try {
+            const res = await API.get('/ai/questions', {
+                params: {
+                    subject: selectedSubject,
+                    chapter: selectedChapter,
+                    type: typeMap[activeTab]
+                }
+            });
+            const dynamicQuestions = res.data.map(q => ({ ...q, isAI: true }));
+
+            // Combine all: Static (from file) + Manual (from session) + AI (from DB)
+            setQuestions([...staticQuestionsList, ...manualQuestions, ...dynamicQuestions]);
+        } catch (err) {
+            console.error("Error fetching questions:", err);
+            setQuestions([...staticQuestionsList, ...manualQuestions]);
+        } finally {
+            setQuestionsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchQuestions();
+    }, [selectedSubject, selectedChapter, activeTab]);
+
+    const handleSidebarSelect = ({ subject, chapterId, chapterTitle }) => {
+        if (subject) setSelectedSubject(subject);
+        if (chapterId) setSelectedChapterId(chapterId);
+        if (chapterTitle) setSelectedChapter(chapterTitle);
+    };
+
+    // ✅ FETCH ALL STUDENTS WITH SUMMARY PROGRESS
     useEffect(() => {
         const fetchStudents = async () => {
             setLoading(true);
             setFetchError(null);
             try {
-                console.log("Fetching all students");
-                const res = await API.get('/students');
-
-                console.log("Students API response:", res.data);
-
+                const res = await API.get('/faculty/students-summary');
                 if (Array.isArray(res.data)) {
                     setStudents(res.data);
                 } else {
-                    console.error("API did not return an array:", res.data);
-                    setFetchError("Invalid data format received from server.");
-                    setStudents([]);
+                    const basicRes = await API.get('/students');
+                    setStudents(basicRes.data.map(s => ({
+                        id: s._id,
+                        name: s.name || s.fullName,
+                        email: s.email,
+                        progress: 0,
+                        lastScore: 'N/A'
+                    })));
                 }
             } catch (err) {
-                console.error('Error fetching students:', err);
-                const errorMsg = err.response?.data?.msg || err.response?.data?.error || "Failed to connect to the server.";
-                setFetchError(`Backend Error: ${errorMsg}`);
+                console.error('Error fetching student summaries:', err);
+                setFetchError("Real-time progress fetch failed. Showing basic info.");
+                try {
+                    const basicRes = await API.get('/students');
+                    setStudents(basicRes.data);
+                } catch (e) { }
             } finally {
                 setLoading(false);
             }
         };
-
         fetchStudents();
-    }, []); // No dependency on facultySubject since we're fetching all students
+    }, []);
 
-    const handleViewProgress = (student) => {
+    const [viewingDetails, setViewingDetails] = useState({
+        submissions: [],
+        detailedProgress: [],
+        loading: false
+    });
+
+    const handleViewProgress = async (student) => {
         setSelectedStudent(student);
         setIsDetailModalOpen(true);
+        setViewingDetails({ submissions: [], detailedProgress: [], loading: true });
+
+        const sid = student.id || student._id;
+        try {
+            const [subsRes, progRes] = await Promise.all([
+                API.get(`/student/${sid}/submissions`),
+                API.get(`/student/${sid}/detailed-progress`)
+            ]);
+            setViewingDetails({
+                submissions: subsRes.data,
+                detailedProgress: progRes.data,
+                loading: false
+            });
+        } catch (err) {
+            console.error("Error fetching details:", err);
+            setViewingDetails(prev => ({ ...prev, loading: false }));
+        }
     };
 
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -139,12 +238,12 @@ export default function FacultyDashboard() {
             <Navbar type="dashboard" onSidebarToggle={() => setSidebarOpen(true)} />
 
             <div className="flex pt-16 min-h-screen">
-                <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} hideProgress={true} />
+                <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} hideProgress={true} onSelect={handleSidebarSelect} />
 
                 <main className="flex-1 md:ml-64 p-6 md:p-10 max-w-7xl mx-auto w-full relative z-10">
                     <div className="mb-10">
-                        <h1 className="text-3xl font-bold mb-2">Data Structures</h1>
-                        <p className="text-slate-500">Master the building blocks of efficient software.</p>
+                        <h1 className="text-3xl font-bold mb-2">{selectedSubject}</h1>
+                        <p className="text-slate-500">{selectedChapter || 'Master the building blocks of efficient software.'}</p>
                     </div>
 
 
@@ -175,7 +274,7 @@ export default function FacultyDashboard() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {enhancedStudents.map((student, index) => (
+                                        {displayedStudents.map((student, index) => (
                                             <tr key={student.id || index} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                                                 <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
                                                     {student.name || student.fullName || 'N/A'}
@@ -197,11 +296,16 @@ export default function FacultyDashboard() {
                                                     </div>
                                                 </td>
                                                 <td className="py-3 px-4">
-                                                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${student.status === 'active' || !student.status
+                                                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
+                                                        {student.lastScore || 'No Attempts'}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 px-4">
+                                                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${student.progress > 50
                                                         ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
                                                         : 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400'
                                                         }`}>
-                                                        {student.status || 'Active'}
+                                                        {student.progress}% Done
                                                     </span>
                                                 </td>
                                                 <td className="py-3 px-4 text-right">
@@ -268,70 +372,131 @@ export default function FacultyDashboard() {
 
                         {/* Question List */}
                         <div className="space-y-6">
-                            {activeTab === 'mcq' && allMcqs.map((q, idx) => (
-                                <div key={q.id} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
-                                            Q{idx + 1}. {q.text.replace(/<code-block>[\s\S]*?<\/code-block>/g, ' [Code Block] ')}
-                                        </h4>
-                                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
-                                            <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        {q.options?.map((opt, i) => (
-                                            <div
-                                                key={i}
-                                                className={`p-4 rounded-xl border transition-all ${opt === q.correct
-                                                        ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 font-bold'
-                                                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                                                    }`}
-                                            >
-                                                <span className="inline-block w-6 font-black opacity-40">{String.fromCharCode(65 + i)}.</span> {opt}
+                            {questionsLoading ? (
+                                <div className="text-center py-12">
+                                    <div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+                                    <p className="text-slate-500">Fetching latest questions...</p>
+                                </div>
+                            ) : questions.length === 0 ? (
+                                <div className="text-center py-12 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800">
+                                    <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                                    <h3 className="text-slate-900 dark:text-slate-100 font-bold">No questions found</h3>
+                                    <p className="text-slate-500 text-sm">No questions available for {selectedChapter} in {activeTab.toUpperCase()} format.</p>
+                                </div>
+                            ) : (
+                                <>
+                                    {activeTab === 'mcq' && questions.map((q, idx) => (
+                                        <div key={q._id || q.id || idx} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
+                                            <div className="flex justify-between items-start mb-4">
+                                                <div>
+                                                    <div className="flex items-center gap-2 mb-2">
+                                                        {q.isAI && <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-bold rounded-full uppercase tracking-tight">AI Generated</span>}
+                                                        {q.isStatic && <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Curriculum</span>}
+                                                        {q.isManual && <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Manually Added</span>}
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase">Q{idx + 1}</span>
+                                                    </div>
+                                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
+                                                        {q.questionText?.replace(/<code-block>[\s\S]*?<\/code-block>/g, ' [Code Block] ')}
+                                                    </h4>
+                                                </div>
+                                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <div className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded uppercase">
+                                                        {q.btlLevel ? `BTL ${q.btlLevel}` : 'Standard'}
+                                                    </div>
+                                                    <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
+                                                    <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                                </div>
                                             </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {q.options?.map((opt, i) => (
+                                                    <div
+                                                        key={i}
+                                                        className={`p-4 rounded-xl border transition-all ${opt === q.correctAnswer
+                                                            ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 font-bold'
+                                                            : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                                                            }`}
+                                                    >
+                                                        <span className="inline-block w-6 font-black opacity-40">{String.fromCharCode(65 + i)}.</span> {opt}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
 
-                            {activeTab === 'descriptive' && allDescriptive.map((q, idx) => (
-                                <div key={q.id} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
-                                            Q{idx + 1}. {q.question || q.text}
-                                        </h4>
-                                        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
-                                            <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                    {activeTab === 'descriptive' && questions.map((q, idx) => (
+                                        <div key={q._id || q.id || idx} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <div>
+                                                    <div className="flex items-center gap-2 mb-2">
+                                                        {q.isAI && <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-bold rounded-full uppercase tracking-tight">AI Generated</span>}
+                                                        {q.isStatic && <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Curriculum</span>}
+                                                        {q.isManual && <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Manually Added</span>}
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase">Q{idx + 1}</span>
+                                                    </div>
+                                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
+                                                        {q.questionText}
+                                                    </h4>
+                                                </div>
+                                                <div className="flex gap-2 items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <div className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded uppercase">
+                                                        {q.btlLevel ? `BTL ${q.btlLevel}` : 'Standard'}
+                                                    </div>
+                                                    <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
+                                                    <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                                </div>
+                                            </div>
+                                            {q.expectedKeyPoints && (
+                                                <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+                                                    <p className="text-xs font-bold text-slate-500 uppercase mb-2">Key Points to check:</p>
+                                                    <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
+                                                        {q.expectedKeyPoints.map((kp, i) => <li key={i}>{kp}</li>)}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                            <div className="flex items-center gap-2 mt-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                                <FileText className="w-3 h-3" />
+                                                <span>Min Length Suggestion: {q.minWords || 20} words</span>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                                        <FileText className="w-3 h-3" />
-                                        <span>Min Length: {q.minWords || 20} words</span>
-                                    </div>
-                                </div>
-                            ))}
+                                    ))}
 
-                            {activeTab === 'coding' && allCoding.map((q, idx) => (
-                                <div key={q.id} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
-                                    <div className="flex justify-between items-start mb-2">
-                                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
-                                            Q{idx + 1}. {q.text}
-                                        </h4>
-                                        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
-                                            <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                    {activeTab === 'coding' && questions.map((q, idx) => (
+                                        <div key={q._id || q.id || idx} className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm group">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <div>
+                                                    <div className="flex items-center gap-2 mb-2">
+                                                        {q.isAI && <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-bold rounded-full uppercase tracking-tight">AI Generated</span>}
+                                                        {q.isStatic && <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Curriculum</span>}
+                                                        {q.isManual && <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 text-[10px] font-bold rounded-full uppercase tracking-tight">Manually Added</span>}
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase">Q{idx + 1}</span>
+                                                    </div>
+                                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 text-lg">
+                                                        {q.questionText}
+                                                    </h4>
+                                                </div>
+                                                <div className="flex gap-2 items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <div className="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded uppercase">
+                                                        {q.btlLevel ? `BTL ${q.btlLevel}` : 'Standard'}
+                                                    </div>
+                                                    <button className="p-2 text-slate-400 hover:text-blue-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Edit3 className="w-4 h-4" /></button>
+                                                    <button className="p-2 text-slate-400 hover:text-red-500 bg-slate-50 dark:bg-slate-800 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                                </div>
+                                            </div>
+                                            {q.constraints && (
+                                                <div className="mt-2 text-xs text-slate-500">
+                                                    <strong>Constraints:</strong> {q.constraints}
+                                                </div>
+                                            )}
+                                            <div className="mt-4 flex items-center gap-4">
+                                                <div className="px-3 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-black rounded-full uppercase tracking-widest">
+                                                    {q.language || 'Algorithm'}
+                                                </div>
+                                                <span className="text-xs text-slate-400 font-medium">{q.testCases?.length || 0} Test Cases Provided</span>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="mt-4 flex items-center gap-4">
-                                        <div className="px-3 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-black rounded-full uppercase tracking-widest">
-                                            {q.language || 'Code'}
-                                        </div>
-                                        <span className="text-xs text-slate-400 font-medium">{q.testCases?.length || 0} Test Cases</span>
-                                    </div>
-                                </div>
-                            ))}
+                                    ))}
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -461,17 +626,23 @@ export default function FacultyDashboard() {
                                                 <BarChart3 className="w-4 h-4" />
                                                 <span className="text-xs font-bold uppercase tracking-wider">Quiz Accuracy</span>
                                             </div>
-                                            <div className="text-3xl font-bold text-slate-800 dark:text-white mb-2">72%</div>
-                                            <p className="text-[10px] text-slate-500 mt-2 italic">Based on 5 attempted quizzes</p>
+                                            <div className="text-3xl font-bold text-slate-800 dark:text-white mb-2">
+                                                {viewingDetails.submissions.length > 0
+                                                    ? Math.round((viewingDetails.submissions.reduce((acc, s) => acc + (s.score / s.totalQuestions), 0) / viewingDetails.submissions.length) * 100)
+                                                    : 0}%
+                                            </div>
+                                            <p className="text-[10px] text-slate-500 mt-2 italic">Based on {viewingDetails.submissions.length} attempts</p>
                                         </div>
 
                                         <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/30 text-center">
                                             <div className="flex items-center justify-center gap-2 text-purple-600 dark:text-purple-400 mb-2">
                                                 <CheckCircle2 className="w-4 h-4" />
-                                                <span className="text-xs font-bold uppercase tracking-wider">Status</span>
+                                                <span className="text-xs font-bold uppercase tracking-wider">Learning Status</span>
                                             </div>
-                                            <div className="inline-block px-4 py-1.5 bg-green-500 text-white text-sm font-bold rounded-full shadow-lg shadow-green-500/20">
-                                                On Track
+                                            <div className={`inline-block px-4 py-1.5 text-white text-sm font-bold rounded-full shadow-lg ${selectedStudent.progress > 70 ? 'bg-green-500 shadow-green-500/20' :
+                                                selectedStudent.progress > 30 ? 'bg-blue-500 shadow-blue-500/20' : 'bg-slate-500 shadow-slate-500/20'
+                                                }`}>
+                                                {selectedStudent.progress > 70 ? 'Mastery' : selectedStudent.progress > 30 ? 'Evolving' : 'Just Started'}
                                             </div>
                                         </div>
                                     </div>
@@ -482,59 +653,75 @@ export default function FacultyDashboard() {
                                             <Clock className="w-4 h-4" />
                                             Recent Quiz Attempts
                                         </h4>
-                                        <div className="space-y-3">
-                                            {selectedStudent.quizHistory.map(quiz => (
-                                                <div key={quiz.id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between">
-                                                    <div>
-                                                        <h5 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{quiz.topic}</h5>
-                                                        <p className="text-xs text-slate-500">{quiz.date}</p>
-                                                    </div>
-                                                    <div className="flex items-center gap-4">
+                                        {viewingDetails.loading ? (
+                                            <div className="py-4 text-center text-slate-500">Loading history...</div>
+                                        ) : (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {viewingDetails.submissions.length > 0 ? viewingDetails.submissions.map(quiz => (
+                                                    <div key={quiz._id} className="p-4 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between">
+                                                        <div>
+                                                            <h5 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{quiz.topicId}</h5>
+                                                            <p className="text-[10px] text-slate-500">{new Date(quiz.submittedAt).toLocaleString()}</p>
+                                                        </div>
                                                         <div className="text-right">
-                                                            <div className="text-lg font-bold text-slate-800 dark:text-white">{quiz.score}/{quiz.total}</div>
-                                                            <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Marks</div>
+                                                            <div className="text-lg font-bold text-slate-800 dark:text-white">{quiz.score}/{quiz.totalQuestions}</div>
+                                                            <div className={`text-[10px] font-bold uppercase tracking-widest ${(quiz.score / quiz.totalQuestions) >= 0.6 ? 'text-green-500' : 'text-red-500'}`}>
+                                                                {(quiz.score / quiz.totalQuestions) >= 0.6 ? 'PASSED' : 'FAILED'}
+                                                            </div>
                                                         </div>
-                                                        <div className={`p-2 rounded-lg ${quiz.score >= 7 ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
-                                                            {quiz.score >= 7 ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-                                                        </div>
+                                                    </div>
+                                                )) : (
+                                                    <div className="col-span-2 text-center py-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl text-slate-400 text-sm">
+                                                        No submissions found for this student.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Detailed Progress Section */}
+                                    <div>
+                                        <h4 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                                            <BarChart3 className="w-4 h-4" />
+                                            Module Mastery
+                                        </h4>
+                                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                                            {viewingDetails.detailedProgress.map((mod, idx) => (
+                                                <div key={idx} className={`p-4 rounded-2xl border transition-all ${mod.isCompleted ? 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-100 dark:border-emerald-800/50' : 'bg-slate-50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800'}`}>
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <h5 className={`text-[10px] font-bold leading-tight ${mod.isCompleted ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'}`}>{mod.moduleName}</h5>
+                                                        {mod.isCompleted ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <Clock className="w-4 h-4 text-slate-300" />}
+                                                    </div>
+                                                    <div className="text-[9px] font-medium text-slate-400 uppercase">
+                                                        {mod.prerequisites?.filter(p => !p.isCompleted).length || 0} gaps left
                                                     </div>
                                                 </div>
                                             ))}
                                         </div>
                                     </div>
 
-                                    {/* AI Plan Section */}
-                                    <div>
-                                        <h4 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                            <Network className="w-4 h-4 text-purple-600" />
-                                            AI Suggested Plan
-                                        </h4>
-                                        <div className="p-1 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-xl shadow-blue-500/20">
-                                            <div className="bg-white dark:bg-slate-900 rounded-[14px] p-5 space-y-4">
-                                                {selectedStudent.aiPlan.map((plan, idx) => (
-                                                    <div key={idx} className="flex gap-4">
-                                                        <div className="pt-1">
-                                                            {plan.status === 'completed'
-                                                                ? <CheckCircle2 className="w-5 h-5 text-green-500" />
-                                                                : <div className="w-5 h-5 border-2 border-blue-200 dark:border-slate-700 rounded-full" />
-                                                            }
+                                    {/* AI Suggested Plan from Latest Attempt */}
+                                    {viewingDetails.submissions.length > 0 && viewingDetails.submissions[0].aiPlan && viewingDetails.submissions[0].aiPlan.length > 0 && (
+                                        <div className="p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-2xl">
+                                            <h4 className="flex items-center gap-2 text-indigo-400 font-bold uppercase tracking-widest text-xs mb-6">
+                                                <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse"></div>
+                                                Current AI Study Focus
+                                            </h4>
+                                            <div className="space-y-4">
+                                                {viewingDetails.submissions[0].aiPlan.slice(0, 3).map((step, idx) => (
+                                                    <div key={idx} className="flex gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
+                                                        <div className="w-8 h-8 rounded-full bg-indigo-600/30 flex items-center justify-center text-indigo-400 font-bold text-xs ring-1 ring-indigo-500/50">
+                                                            {idx + 1}
                                                         </div>
                                                         <div>
-                                                            <p className={`text-sm font-semibold ${plan.status === 'completed' ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-200'}`}>
-                                                                {plan.step}
-                                                            </p>
-                                                            <p className="text-[10px] text-blue-500 font-bold uppercase mt-0.5 tracking-wider">
-                                                                Module: {plan.source}
-                                                            </p>
+                                                            <div className="font-bold text-sm text-slate-100">{step.title}</div>
+                                                            <div className="text-xs text-slate-400 mt-1">{step.why}</div>
                                                         </div>
                                                     </div>
                                                 ))}
-                                                <button className="w-full py-3 mt-4 border-2 border-dashed border-blue-200 dark:border-slate-800 rounded-xl text-blue-500 text-xs font-bold hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors uppercase tracking-widest">
-                                                    Generate Custom Task
-                                                </button>
                                             </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
 
                                 <div className="p-6 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-end">

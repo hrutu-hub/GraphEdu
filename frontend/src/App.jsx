@@ -13,6 +13,8 @@ import CodingTest from './pages/CodingTest';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import Analytics from './pages/Analytics';
 import PrerequisiteRoadmap from './pages/PrerequisiteRoadmap';
+import Scores from './pages/Scores';
+import MyTests from './pages/MyTests';
 function App() {
   return (
     <Router>
@@ -65,6 +67,16 @@ function App() {
         <Route path="/prerequisites" element={
           <ProtectedRoute>
             <PrerequisiteRoadmap />
+          </ProtectedRoute>
+        } />
+        <Route path="/scores" element={
+          <ProtectedRoute>
+            <Scores />
+          </ProtectedRoute>
+        } />
+        <Route path="/my-tests" element={
+          <ProtectedRoute>
+            <MyTests />
           </ProtectedRoute>
         } />
       </Routes>

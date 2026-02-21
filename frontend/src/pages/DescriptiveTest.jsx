@@ -41,7 +41,15 @@ export default function DescriptiveTest() {
                         userAnswer: answers[q.id],
                         status: 'Graded'
                     })),
-                    weakTopics: []
+                    weakTopics: [],
+                    aiPlan: [
+                        {
+                            title: "Content Review",
+                            description: "Review the theoretical foundations of this module in the learning center.",
+                            why: "Descriptive tests assess deep conceptual understanding. Regular review helps solidify these mental models.",
+                            type: "prerequisite"
+                        }
+                    ]
                 });
                 console.log("Descriptive submission saved");
             } catch (err) {

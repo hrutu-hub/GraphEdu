@@ -14,8 +14,9 @@ export default function Result() {
 
     // Safety check: if no state, redirect (or show empty)
     useEffect(() => {
+        console.log("Result Page State:", location.state);
         if (!location.state) {
-            // navigate('/'); // Optional: redirect if accessed directly
+            console.warn("Result page accessed without state!");
         }
     }, [location, navigate]);
 
@@ -340,7 +341,7 @@ export default function Result() {
                                                         <div className={`p-3 rounded-xl border ${isCorrect ? 'bg-emerald-50/30 border-emerald-100/50' : 'bg-rose-50/30 border-rose-100/50'} dark:bg-slate-800/40 dark:border-slate-800`}>
                                                             <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Your Answer</div>
                                                             <div className={`text-xs font-bold ${isCorrect ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                                {r.userAns || <span className="italic opacity-50 font-normal">Skipped</span>}
+                                                                {r.userAnswer || <span className="italic opacity-50 font-normal">Skipped</span>}
                                                             </div>
                                                         </div>
                                                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">

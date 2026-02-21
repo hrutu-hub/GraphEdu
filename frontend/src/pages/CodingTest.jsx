@@ -84,7 +84,15 @@ export default function CodingTest() {
                                     userAnswer: code,
                                     status: 'Correct'
                                 }],
-                                weakTopics: []
+                                weakTopics: [],
+                                aiPlan: [
+                                    {
+                                        title: "Algorithmic Practice",
+                                        description: "Practice similar problems with different constraints.",
+                                        why: "Coding proficiency comes from recognizing patterns across varying problem complexities.",
+                                        type: "practice"
+                                    }
+                                ]
                             })
                         });
                         console.log("Coding submission saved");

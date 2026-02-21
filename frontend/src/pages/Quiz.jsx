@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { questionPool } from '../data/questions';
 import { useTabFocusWarning } from '../hooks/useTabFocusWarning';
+import { API } from '../api';
+import { dsModules } from '../data/modules';
 import axios from 'axios';
 
 
@@ -27,15 +29,34 @@ export default function Quiz() {
     const streaks = useRef({ correct: 0, incorrect: 0 });
     const currentBtlLevel = useRef(1);
 
+    // Filtered Question Pool based on topic
+    const currentModuleQuestions = useRef([]);
+
     // Initialization
     useEffect(() => {
-        const initialQ = questionPool.find(q => q.btl_level === 1);
+        // 1. Identify the module and its prerequisite topic IDs
+        const mod = dsModules.find(m => m.title === topic);
+        let allowedTopicIds = [];
+
+        if (mod) {
+            allowedTopicIds = mod.prerequisites?.map(p => p.id) || [];
+        }
+
+        // 2. Filter the pool
+        const filtered = allowedTopicIds.length > 0
+            ? questionPool.filter(q => allowedTopicIds.includes(q.topicId))
+            : questionPool;
+
+        currentModuleQuestions.current = filtered;
+
+        // 3. Start with first question from filtered pool
+        const initialQ = filtered.find(q => q.btl_level === 1) || filtered[0];
         if (initialQ) {
             setCurrentQuestionId(initialQ.id);
             setQuestionHistory([initialQ.id]);
             setResultsMap(new Map([[initialQ.id, { answer: null, state: 'not-answered' }]]));
         }
-    }, []);
+    }, [topic]);
 
     // Timer
     useEffect(() => {
@@ -144,7 +165,8 @@ export default function Quiz() {
 
         if (!nextQ) {
             const askedIds = questionHistory;
-            const candidates = questionPool.filter(q => !askedIds.includes(q.id) && q.btl_level === currentBtlLevel.current);
+            const pool = currentModuleQuestions.current.length > 0 ? currentModuleQuestions.current : questionPool;
+            const candidates = pool.filter(q => !askedIds.includes(q.id) && q.btl_level === currentBtlLevel.current);
             // Prioritize coding questions explicitly
             const codeQuestion = candidates.find(q => q.type === 'code');
             if (codeQuestion) {
@@ -310,23 +332,9 @@ export default function Quiz() {
     };
 
     const handleSubmit = (force = false) => {
+        if (!force && !window.confirm("Are you sure you want to submit the quiz?")) return;
+
         updateCurrentQuestionState();
-
-        const totalAnswered = questionHistory.filter(qId => {
-            const s = resultsMap.get(qId)?.state;
-            return s === 'answered' || s === 'marked-answered';
-        }).length;
-
-        const totalMarked = questionHistory.filter(qId => {
-            const s = resultsMap.get(qId)?.state;
-            return s === 'marked' || s === 'marked-answered';
-        }).length;
-
-        const notAttempted = questionHistory.length - totalAnswered;
-
-        if (!force && !window.confirm(`You have attempted ${totalAnswered} questions out of ${questionHistory.length} asked. ${notAttempted} not answered. ${totalMarked} marked. Submit?`)) {
-            return;
-        }
 
         let score = 0;
         const topicStats = {}; // { topicId: { total: 0, incorrect: 0 } }
@@ -334,13 +342,13 @@ export default function Quiz() {
         const results = questionHistory.map((qId, idx) => {
             const q = questionPool.find(i => i.id === qId);
             const res = resultsMap.get(qId);
-            const userAns = res.answer;
+            const userAns = res ? res.answer : null;
             let status = 'Skipped';
             if (userAns === q.correct) {
                 score++;
                 status = 'Correct';
             } else if (q.type === 'code') {
-                if (res.passed) {
+                if (res && res.passed) {
                     score++;
                     status = 'Correct';
                 } else {
@@ -361,53 +369,96 @@ export default function Quiz() {
 
             return {
                 qNo: idx + 1,
-                question: q.text.replace(/<code-block>([\s\S]*?)<\/code-block>/g, " [CODE BLOCK] ").trim(),
+                questionId: qId,
+                question: q.text ? q.text.replace(/<code-block>([\s\S]*?)<\/code-block>/g, " [CODE BLOCK] ").trim() : "Question text missing",
                 status,
-                userAns,
+                userAnswer: userAns,
                 correctAns: q.correct
             };
         });
 
-        // Identify weak topics (Any topic with > 0 incorrect answers for now)
+        // Identify weak topics (Any topic with > 0 incorrect answers)
         const weakTopicIds = Object.keys(topicStats).filter(tid => topicStats[tid].incorrect > 0);
+
+        // ✅ Determine Module ID
+        let mappedTopicId = 'ds-general';
+        const topicNormalized = topic.toLowerCase();
+        if (topicNormalized.includes('intro')) mappedTopicId = 'ds-intro';
+        else if (topicNormalized.includes('stacks') || topicNormalized.includes('queues')) mappedTopicId = 'ds-stacks';
+        else if (topicNormalized.includes('linked')) mappedTopicId = 'ds-linked';
+        else if (topicNormalized.includes('tree')) mappedTopicId = 'ds-trees';
+        else if (topicNormalized.includes('graph')) mappedTopicId = 'ds-graphs';
+        else if (topicNormalized.includes('search')) mappedTopicId = 'ds-search';
+
+        // ✅ Calculate AI Plan
+        const aiPlan = [];
+        weakTopicIds.forEach(id => {
+            dsModules.forEach(module => {
+                const prereq = module.prerequisites?.find(p => p.id === id);
+                if (prereq) {
+                    aiPlan.push({
+                        ...prereq,
+                        id: prereq.id || id,
+                        parentModule: module.title,
+                        type: 'prerequisite'
+                    });
+                }
+            });
+        });
+
+        // Unique recommendations
+        let uniqueAiPlan = Array.from(new Map(aiPlan.map(p => [p.id, p])).values());
+
+        // 🚨 FALLBACK: If score is low but no specific plan generated
+        if (uniqueAiPlan.length === 0 && score < MAX_QUESTIONS_TO_ASK) {
+            const currentModule = dsModules.find(m => m.id === mappedTopicId);
+            if (currentModule?.prerequisites) {
+                currentModule.prerequisites.slice(0, 3).forEach(p => {
+                    uniqueAiPlan.push({ ...p, parentModule: currentModule.title, type: 'module-prerequisite' });
+                });
+            } else {
+                uniqueAiPlan.push({
+                    title: `Review ${topic} Fundamentals`,
+                    description: "Your performance suggests gaps in foundation concepts.",
+                    why: "Building advanced structures requires a perfect grasp of basics.",
+                    parentModule: topic,
+                    type: 'general-review'
+                });
+            }
+        }
 
         // ✅ SAVE SUBMISSION TO DATABASE
         const user = JSON.parse(localStorage.getItem('user') || '{}');
         const studentId = user.id || user._id;
 
         if (studentId) {
-            let mappedTopicId = 'ds-general';
-            const topicNormalized = topic.toLowerCase();
-            if (topicNormalized.includes('intro')) mappedTopicId = 'ds-intro';
-            else if (topicNormalized.includes('stacks') || topicNormalized.includes('queues')) mappedTopicId = 'ds-stacks';
-            else if (topicNormalized.includes('linked')) mappedTopicId = 'ds-linked';
-            else if (topicNormalized.includes('tree')) mappedTopicId = 'ds-trees';
-            else if (topicNormalized.includes('graph')) mappedTopicId = 'ds-graphs';
-            else if (topicNormalized.includes('search')) mappedTopicId = 'ds-search';
-
-            axios.post('http://localhost:5000/api/submissions', {
+            API.post('/submissions', {
                 studentId,
                 testType: 'mcq',
                 topicId: mappedTopicId,
                 score,
                 totalQuestions: MAX_QUESTIONS_TO_ASK,
                 results: results.map(r => ({
-                    questionId: r.qNo.toString(),
-                    questionText: r.question,
-                    userAnswer: r.userAns,
+                    questionId: r.questionId?.toString() || "0",
+                    questionText: r.question || "Empty Question",
+                    userAnswer: r.userAnswer,
                     correctAnswer: r.correctAns,
                     status: r.status
                 })),
-                weakTopics: weakTopicIds
+                weakTopics: weakTopicIds,
+                aiPlan: uniqueAiPlan
             }).then(() => {
-                console.log("Submission saved to DB");
+                console.log("Submission saved ✅");
+                alert(`Your Final Score: ${score}/${MAX_QUESTIONS_TO_ASK}`);
+                navigate('/result', { state: { total: MAX_QUESTIONS_TO_ASK, results, weakTopicIds } });
             }).catch(err => {
-                console.error("Failed to save submission:", err);
+                console.error("Save failed:", err.response?.data || err.message);
+                alert(`Failed to save result: ${err.response?.data?.msg || "Server Error"}`);
             });
+        } else {
+            alert(`Your Final Score: ${score}/${MAX_QUESTIONS_TO_ASK}`);
+            navigate('/result', { state: { total: MAX_QUESTIONS_TO_ASK, results, weakTopicIds } });
         }
-
-        alert(`Your Final Score: ${score}/${MAX_QUESTIONS_TO_ASK}`);
-        navigate('/result', { state: { total: MAX_QUESTIONS_TO_ASK, results, weakTopicIds } });
     };
 
     // Render Setup
